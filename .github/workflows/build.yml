@@ -38,6 +38,12 @@ jobs:
         run: echo "version=1.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
       - name: Write config
         run: |
+          # إزالة المسافات والأسطر الزائدة، والمسار الزائد بعد .supabase.co
+          SUPABASE_URL=$(echo "$SUPABASE_URL" | tr -d '[:space:]' | sed -E 's#(\.supabase\.co).*#\1#')
+          SUPABASE_KEY=$(echo "$SUPABASE_KEY" | tr -d '[:space:]')
+          GROUP_EMAIL=$(echo "$GROUP_EMAIL" | tr -d '[:space:]')
+          echo "URL host: ${SUPABASE_URL}" ; echo "KEY starts with: ${SUPABASE_KEY:0:12}..."
+          case "$SUPABASE_KEY" in sb_secret_*) echo "::error::SUPABASE_KEY هو المفتاح السري! ضع مفتاح anon / publishable"; exit 1;; esac
           cat > www/js/config.js <<CFG
           window.APP_CONFIG = { SUPABASE_URL: '${SUPABASE_URL}', SUPABASE_KEY: '${SUPABASE_KEY}', GROUP_EMAIL: '${GROUP_EMAIL}', VERSION: '${{ steps.v.outputs.version }}' };
           CFG

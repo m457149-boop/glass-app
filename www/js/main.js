@@ -47,7 +47,11 @@
       $('lgPass').value = '';
       enter();
     } catch (err) {
-      $('lgErr').textContent = err.network ? t('noNet') : t('wrongPassword');
+      // نعرض السبب الحقيقي ليسهل الإصلاح
+      const m = String(err.message || '');
+      if (err.network) $('lgErr').textContent = t('noNet');
+      else if (/invalid login credentials|invalid_credentials/i.test(m)) $('lgErr').textContent = t('wrongPassword');
+      else $('lgErr').textContent = t('wrongPassword') + ' — [' + (err.status || '?') + '] ' + m.slice(0, 160);
     } finally { $('lgBtn').disabled = false; }
   }
 
