@@ -229,6 +229,19 @@
     }
     inner.appendChild(c);
     if (Printer.isDesktop && s.stationOn) {
+      // ---------- جودة الطباعة ----------
+      inner.appendChild(sec(t('quality')));
+      const q = card([
+        item(t('method'), select([['vector', t('methodVector')], ['tspl', t('methodTspl')]], s.method, v => { Printer.saveSettings({ method: v }); draw(); }), t(s.method === 'tspl' ? 'methodTsplHint' : 'methodVectorHint')),
+        slider(t('darkness'), 0, 10, s.darkness, v => Printer.saveSettings({ darkness: v }))
+      ]);
+      if (s.method === 'tspl') {
+        q.appendChild(item(t('gapMM'), num(s.gap, '0.5', v => Printer.saveSettings({ gap: v })), t('gapHint')));
+        q.appendChild(item(t('invert'), sw(s.invert, v => Printer.saveSettings({ invert: v })), t('invertHint')));
+      }
+      inner.appendChild(q);
+      inner.appendChild(el('button', { class: 'btn wide', text: t('comparePrint'), onclick: comparePrint }));
+      inner.appendChild(el('div', { class: 'muted', style: 'text-align:center;padding:4px 8px', text: t('compareHint') }));
       inner.appendChild(sec(t('calibration')));
       inner.appendChild(card([
         item(t('offsetX'), num(s.offsetX, '0.1', v => Printer.saveSettings({ offsetX: v }))),
@@ -238,6 +251,16 @@
       ]));
       inner.appendChild(el('button', { class: 'btn primary wide', text: t('testPrint'), onclick: testPrint }));
     }
+  }
+  // نفس الملصق بالطريقتين لتختار الأفضل بعينك
+  async function comparePrint() {
+    try {
+      const tp = Store.template('superx') || Store.activeTemplates()[0];
+      const job = { template_id: tp.id, labels: [{ text: 'SAM A17', copies: 1 }], printer: Printer.localDefaultPrinter() };
+      await Printer.printLocal(job, 'vector');
+      await Printer.printLocal(job, 'tspl');
+      App.toast(t('done') + ' — 1: ' + t('methodVector') + ' · 2: TSPL', 'ok', 6000);
+    } catch (e) { App.toast(t('failed') + ': ' + (e.message || e), 'err', 8000); }
   }
   async function testPrint() {
     try {

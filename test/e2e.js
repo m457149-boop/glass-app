@@ -10,7 +10,8 @@ const nativeMock = () => {
   window.native = {
     platform: 'desktop',
     getPrinters: async () => [{ name: 'Xprinter XP-350B', isDefault: true }, { name: 'Microsoft Print to PDF', isDefault: false }],
-    print: async (o) => { window.__prints.push({ printer: o.printer, n: o.images.reduce((a, b) => a + b.copies, 0), copies: o.images.map(i => i.copies), w: o.w }); return { ok: true }; },
+    print: async (o) => { const L = o.svgs || o.images; window.__prints.push({ printer: o.printer, n: L.reduce((a, b) => a + b.copies, 0), copies: L.map(i => i.copies), w: o.w, svg: !!o.svgs }); return { ok: true }; },
+    printRaw: async (o) => { window.__raw = (window.__raw || []).concat([o.data]); return { ok: true }; },
     setAutostart: () => {}
   };
 };

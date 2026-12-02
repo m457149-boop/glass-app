@@ -25,7 +25,7 @@
     { id: 'superglass', name: 'SUPER GLASS', sort: 3, data: Object.assign({}, BASE, { lines: [
       B('SUPER GLASS', 'Arial Narrow', 1.3, 2.0, 20.6, 5.6), B('{NAME}', 'Arial Narrow', 2.1, 10.1, 19.0, 4.2)] }) },
     { id: 'superx', name: 'Super X', sort: 4, data: Object.assign({}, BASE, { lines: [
-      B('{NAME}', 'SimSun', 1.1, 2.5, 21.0, 6.7), B('10PCS BLACK', 'SimSun', 2.2, 11.1, 18.8, 2.2, { bold: false })] }) },
+      B('{NAME}', 'SimSun', 1.1, 2.5, 21.0, 6.7), B('10PCS BLACK', 'SimSun', 2.2, 11.1, 18.8, 2.2)] }) },
     { id: 'bjlm', name: 'BJLM', sort: 5, data: Object.assign({}, BASE, { lines: [
       B('{NAME}', 'Arial Narrow', 2.6, 4.2, 18.0, 5.7)] }) },
     { id: 'model1', name: 'MODEL1', sort: 6, data: Object.assign({}, BASE, { lines: [
@@ -103,12 +103,14 @@
     ctx.scale(k, k);
     ctx.direction = 'ltr'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#000';
+    const ink = (opt.ink != null ? opt.ink : inkMM) * DPMM; // سُمك إضافي للحروف (درجة السواد)
     layout(data, name).forEach(r => {
       if (!r.text) return;
       ctx.save();
       ctx.font = fontStr(r.line, r.size);
       ctx.translate(r.x0, r.base); ctx.scale(r.sx, 1);
       ctx.fillText(r.text, r.left, 0);
+      if (ink > 0.05) { ctx.lineJoin = 'round'; ctx.lineWidth = ink / Math.max(0.3, r.sx); ctx.strokeStyle = '#000'; ctx.strokeText(r.text, r.left, 0); }
       ctx.restore();
     });
     if (opt.mono !== false) threshold(ctx, cw, ch);
@@ -152,5 +154,51 @@
     return B(n ? 'TEXT' : '{NAME}', 'Arial Narrow', 1.5, Math.min(data.h - 4, 1.5 + n * 4.5), data.w - 3, 3.5);
   }
 
-  window.Labels = { DPMM, FONTS, FONT_NAMES, DEFAULT_TEMPLATES, render, layout, normalize, fill, parseOrder, normKey, isSeparator, newLine };
+  let inkMM = 0;
+  function setInk(mm) { inkMM = Math.max(0, +mm || 0); }
+
+  // ملصق كنص حقيقي (SVG) — الطابعة ترسم الحروف بنفسها، حواف ناعمة مثل BarTender
+  const esc = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function toSVG(data, name, opt) {
+    opt = opt || {};
+    data = normalize(data);
+    const W = data.w * DPMM, H = data.h * DPMM;
+    const ink = (opt.ink != null ? opt.ink : inkMM) * DPMM;
+    let out = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + data.w + 'mm" height="' + data.h + 'mm" text-rendering="geometricPrecision" shape-rendering="crispEdges">';
+    layout(data, name).forEach(r => {
+      if (!r.text) return;
+      const fam = esc(FONTS[r.line.font] || FONTS['Arial']);
+      const sw = ink > 0.05 ? ' stroke="#000" stroke-linejoin="round" stroke-width="' + (ink / Math.max(0.3, r.sx)).toFixed(2) + '"' : '';
+      out += '<text transform="translate(' + r.x0.toFixed(2) + ' ' + r.base.toFixed(2) + ') scale(' + r.sx.toFixed(4) + ' 1)" x="' + r.left.toFixed(2) + '" y="0" font-family="' + fam + '" font-weight="' + (r.line.bold ? 'bold' : 'normal') + '" font-size="' + r.size.toFixed(2) + '" fill="#000"' + sw + ' xml:space="preserve">' + esc(r.text) + '</text>';
+    });
+    return out + '</svg>';
+  }
+
+  // ملصق كنقاط للطابعة مباشرة (TSPL BITMAP): كل بكسل = نقطة حرارية، بلا أي تحجيم
+  function toBits(data, name, opt) {
+    opt = opt || {};
+    data = normalize(data);
+    const pw = +data.pageW || data.w, ph = +data.pageH || data.h;
+    const PW = Math.round(pw * DPMM), PH = Math.round(ph * DPMM);
+    const lab = render(data, name, { ink: opt.ink });
+    const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH;
+    const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, PW, PH);
+    const dx = Math.round(((pw - data.w) / 2 + (+opt.offsetX || 0)) * DPMM), dy = Math.round(((ph - data.h) / 2 + (+opt.offsetY || 0)) * DPMM);
+    if (opt.rotate === 180) { c.translate(PW, PH); c.rotate(Math.PI); }
+    c.drawImage(lab, dx, dy);
+    const px = c.getImageData(0, 0, PW, PH).data;
+    const wb = Math.ceil(PW / 8), bits = new Uint8Array(wb * PH);
+    for (let y = 0; y < PH; y++) for (let xb = 0; xb < wb; xb++) {
+      let v = 0;
+      for (let b = 0; b < 8; b++) {
+        const x = xb * 8 + b;
+        const white = x >= PW || px[(y * PW + x) * 4] > 127;
+        if (white) v |= (0x80 >> b); // TSPL: 1 = أبيض، 0 = أسود
+      }
+      bits[y * wb + xb] = opt.invert ? (~v & 0xff) : v;
+    }
+    return { wb, h: PH, bits, pw, ph };
+  }
+
+  window.Labels = { setInk, toSVG, toBits, DPMM, FONTS, FONT_NAMES, DEFAULT_TEMPLATES, render, layout, normalize, fill, parseOrder, normKey, isSeparator, newLine };
 })();

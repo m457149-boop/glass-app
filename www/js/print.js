@@ -3,9 +3,14 @@
   const isDesktop = !!(window.native && window.native.platform === 'desktop');
   const isApp = !!window.Capacitor;
 
-  const DEF = { stationOn: true, defaultPrinter: '', offsetX: 0, offsetY: 0, rotate: 0, sizeMode: 'custom', autoStation: '', autostart: true };
+  const DEF = { stationOn: true, defaultPrinter: '', offsetX: 0, offsetY: 0, rotate: 0, sizeMode: 'custom', autoStation: '', autostart: true, method: 'vector', darkness: 5, gap: 2, invert: false, speed: 4 };
   function settings() { return Object.assign({}, DEF, Store.lsGet('settings', {})); }
-  function saveSettings(patch) { Store.lsSet('settings', Object.assign(settings(), patch)); }
+  function saveSettings(patch) { Store.lsSet('settings', Object.assign(settings(), patch)); applyInk(); }
+  // درجة السواد 0..10 → سُمك إضافي للحروف + كثافة الطابعة (TSPL)
+  function inkOf(dk) { return Math.max(0, (dk - 4) * 0.03); }          // 5 → 0.03 مم
+  function densityOf(dk) { return Math.max(0, Math.min(15, Math.round(dk * 1.5))); } // 5 → 8
+  function applyInk() { try { Labels.setInk(isDesktop ? inkOf(+settings().darkness) : 0); } catch (e) { } }
+  applyInk();
 
   let localPrinters = [];
   async function loadPrinters() {
@@ -35,22 +40,62 @@
     return out;
   }
 
-  async function printLocal(job) {
+  // الطريقة 1: نص حقيقي (SVG) عبر برنامج التعريف — مثل BarTender
+  function svgs(tpl, labels, ink) {
+    const out = [];
+    labels.forEach(l => {
+      const n = Math.max(0, parseInt(l.copies, 10) || 0);
+      if (!n || !String(l.text || '').trim()) return;
+      out.push({ svg: Labels.toSVG(tpl.data, String(l.text).trim(), { ink }), copies: n });
+    });
+    return out;
+  }
+  // الطريقة 2: لغة الطابعة مباشرة (TSPL) — كل نقطة كما هي، بلا تحجيم
+  function tspl(tpl, labels, s) {
+    const enc = new TextEncoder(), parts = [];
+    const d = Labels.normalize(tpl.data);
+    const pw = +d.pageW || d.w, ph = +d.pageH || d.h;
+    const head = 'SIZE ' + pw + ' mm,' + ph + ' mm\r\nGAP ' + (+s.gap || 0) + ' mm,0 mm\r\nDIRECTION ' + (+s.rotate === 180 ? 0 : 1) + '\r\nREFERENCE 0,0\r\nDENSITY ' + densityOf(+s.darkness) + '\r\nSPEED ' + (+s.speed || 4) + '\r\nSET TEAR ON\r\n';
+    parts.push(enc.encode(head));
+    let count = 0;
+    labels.forEach(l => {
+      const n = Math.max(0, parseInt(l.copies, 10) || 0);
+      if (!n || !String(l.text || '').trim()) return;
+      const b = Labels.toBits(d, String(l.text).trim(), { ink: inkOf(+s.darkness), offsetX: +s.offsetX || 0, offsetY: +s.offsetY || 0, invert: !!s.invert });
+      parts.push(enc.encode('CLS\r\nBITMAP 0,0,' + b.wb + ',' + b.h + ',0,'));
+      parts.push(b.bits);
+      parts.push(enc.encode('\r\nPRINT 1,' + n + '\r\n'));
+      count += n;
+    });
+    const total = parts.reduce((a, p) => a + p.length, 0), all = new Uint8Array(total);
+    let o = 0; parts.forEach(p => { all.set(p, o); o += p.length; });
+    return { data: all, count };
+  }
+
+  async function printLocal(job, forceMethod) {
     const tpl = Store.template(job.template_id);
-    const imgs = images(tpl, job.labels);
-    if (!imgs.length) return { ok: true, count: 0 };
     const s = settings();
-    const d = tpl.data;
+    const method = forceMethod || s.method;
+    const printer = job.printer || localDefaultPrinter();
+    if (method === 'tspl' && window.native.printRaw) {
+      const t = tspl(tpl, job.labels, s);
+      if (!t.count) return { ok: true, count: 0 };
+      const res = await window.native.printRaw({ printer, data: t.data });
+      if (!res || !res.ok) throw new Error((res && res.error) || 'print');
+      return { ok: true, count: t.count };
+    }
+    const list = svgs(tpl, job.labels, inkOf(+s.darkness));
+    if (!list.length) return { ok: true, count: 0 };
+    const d = Labels.normalize(tpl.data);
     const res = await window.native.print({
-      printer: job.printer || localDefaultPrinter(),
-      images: imgs,
+      printer, svgs: list,
       w: d.w, h: d.h,
       pageW: +d.pageW || d.w, pageH: +d.pageH || d.h,
       offsetX: +s.offsetX || 0, offsetY: +s.offsetY || 0,
       rotate: +s.rotate || 0, sizeMode: s.sizeMode
     });
     if (!res || !res.ok) throw new Error((res && res.error) || 'print');
-    return { ok: true, count: imgs.reduce((a, b) => a + b.copies, 0) };
+    return { ok: true, count: list.reduce((a, b) => a + b.copies, 0) };
   }
 
   // طباعة من متصفح الكمبيوتر بدون البرنامج (نافذة الطباعة العادية)
@@ -142,5 +187,5 @@
     if (messageIds && messageIds.length) await Store.markPrinted(messageIds, Store.deviceName);
   }
 
-  window.Printer = { isDesktop, isApp, settings, saveSettings, loadPrinters, get localPrinters() { return localPrinters; }, localDefaultPrinter, isStation, targets, resolveAuto, execute, printLocal, afterPrinted, images };
+  window.Printer = { inkOf, densityOf, isDesktop, isApp, settings, saveSettings, loadPrinters, get localPrinters() { return localPrinters; }, localDefaultPrinter, isStation, targets, resolveAuto, execute, printLocal, afterPrinted, images };
 })();

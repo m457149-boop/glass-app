@@ -52,7 +52,12 @@
       tabPrint: 'الطباعة', editTemplate: 'تعديل القالب', dragHint: 'اسحب الصندوق لتحريكه، والزاوية لتكبيره',
       fitShrink: 'تصغير عند الحاجة', fitStretch: 'تمدد كامل', selectedN: '{n} محدد', selectAll: 'تحديد الكل',
       printSelected: 'طباعة المحدد ({n} ملصق)', printN: 'طباعة ({n})', redoLast: 'إعادة آخر طباعة', addRow: 'إضافة سطر',
-      newTplShort: 'قالب', namePh: 'اسم الموديل', preview: 'معاينة', editLabels: 'تعديل الملصقات'
+      newTplShort: 'قالب', namePh: 'اسم الموديل', preview: 'معاينة', editLabels: 'تعديل الملصقات',
+      quality: 'جودة الطباعة', method: 'طريقة الطباعة', methodVector: 'نص حقيقي (مثل BarTender)', methodTspl: 'مباشرة للطابعة (TSPL)',
+      methodVectorHint: 'الحروف تُرسل بالخط نفسه، فترسمها الطابعة ناعمة وسوداء.', methodTsplHint: 'التطبيق يكلم الطابعة مباشرة بدون برنامج التعريف: أسرع وأحدّ.',
+      darkness: 'درجة السواد', gapMM: 'المسافة بين الملصقات (مم)', gapHint: 'عادة 2 مم. غيّرها إذا خرج الملصق على ملصقين.',
+      invert: 'عكس الأبيض والأسود', invertHint: 'فعّله فقط إذا خرج الملصق أسود بالكامل.',
+      comparePrint: 'طباعة مقارنة (الطريقتان)', compareHint: 'يطبع SAM A17 مرتين: الأول بالنص الحقيقي، والثاني مباشرة. اختر الأوضح.'
     },
     fr: {
       appName: 'GLASS',
@@ -104,7 +109,12 @@
       tabPrint: 'Impression', editTemplate: 'Modifier le modèle', dragHint: 'Glissez la boîte pour la déplacer, le coin pour l’agrandir',
       fitShrink: 'Réduire si besoin', fitStretch: 'Étirer', selectedN: '{n} sélectionné(s)', selectAll: 'Tout sélectionner',
       printSelected: 'Imprimer la sélection ({n} étiq.)', printN: 'Imprimer ({n})', redoLast: 'Refaire la dernière impression', addRow: 'Ajouter une ligne',
-      newTplShort: 'Modèle', namePh: 'Nom du modèle', preview: 'Aperçu', editLabels: 'Modifier les étiquettes'
+      newTplShort: 'Modèle', namePh: 'Nom du modèle', preview: 'Aperçu', editLabels: 'Modifier les étiquettes',
+      quality: "Qualité d'impression", method: "Méthode d'impression", methodVector: 'Texte vectoriel (comme BarTender)', methodTspl: 'Direct imprimante (TSPL)',
+      methodVectorHint: "Le texte est envoyé avec la vraie police : bords nets.", methodTsplHint: "Envoi direct à l'imprimante sans pilote : plus rapide et plus net.",
+      darkness: 'Noirceur', gapMM: 'Espace entre étiquettes (mm)', gapHint: 'Souvent 2 mm.',
+      invert: 'Inverser noir/blanc', invertHint: "Seulement si l'étiquette sort toute noire.",
+      comparePrint: 'Impression comparative', compareHint: 'Imprime SAM A17 deux fois : vectoriel puis direct.'
     }
   };
   let lang = localStorage.getItem('lang') || 'ar';
