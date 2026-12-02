@@ -75,12 +75,9 @@ jobs:
           sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />#' $M
           grep -q RECORD_AUDIO $M || { echo "permission patch failed"; exit 1; }
       - name: Icons
-        continue-on-error: true
         run: |
-          mkdir -p assets
-          cp www/icons/icon-512.png assets/icon-only.png
-          cp www/icons/maskable-512.png assets/icon-foreground.png
-          npx --yes @capacitor/assets@^3 generate --android --iconBackgroundColor '#3390ec' --iconBackgroundColorDark '#3390ec'
+          # أيقونات جاهزة من المجلد android-res (بدون أدوات خارجية)
+          cp -r android-res/* android/app/src/main/res/
       - name: Build APK
         run: |
           npx cap sync android

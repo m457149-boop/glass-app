@@ -1,0 +1,131 @@
+# يبني تلقائياً: الموقع + تطبيق أندرويد APK + برنامج ويندوز EXE
+# ثم يضعها في صفحة Releases للتحميل.
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+env:
+  SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+  SUPABASE_KEY: ${{ vars.SUPABASE_KEY }}
+  GROUP_EMAIL: ${{ vars.GROUP_EMAIL || 'group@glass.app' }}
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check settings
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "::error::أضف SUPABASE_URL و SUPABASE_KEY في Settings → Secrets and variables → Actions → Variables"
+            exit 1
+          fi
+      - id: v
+        run: echo "version=1.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+      - name: Write config
+        run: |
+          cat > www/js/config.js <<CFG
+          window.APP_CONFIG = { SUPABASE_URL: '${SUPABASE_URL}', SUPABASE_KEY: '${SUPABASE_KEY}', GROUP_EMAIL: '${GROUP_EMAIL}', VERSION: '${{ steps.v.outputs.version }}' };
+          CFG
+          sed -i "s/glass-shell-v1/glass-shell-${{ github.run_number }}/" www/sw.js
+      - uses: actions/upload-artifact@v4
+        with: { name: www, path: www }
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: www }
+
+  pages:
+    needs: web
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    environment: { name: github-pages }
+    steps:
+      - uses: actions/deploy-pages@v4
+
+  android:
+    needs: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: www, path: www }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Capacitor
+        run: |
+          npm init -y >/dev/null
+          npm i @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7 @capacitor/app@^7
+          npx cap add android
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />#' $M
+          grep -q RECORD_AUDIO $M || { echo "permission patch failed"; exit 1; }
+      - name: Icons
+        run: |
+          # أيقونات جاهزة من المجلد android-res (بدون أدوات خارجية)
+          cp -r android-res/* android/app/src/main/res/
+      - name: Build APK
+        run: |
+          npx cap sync android
+          sed -i 's/versionName ".*"/versionName "${{ needs.web.outputs.version }}"/; s/versionCode [0-9]*/versionCode ${{ github.run_number }}/' android/app/build.gradle
+          cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../GLASS.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: GLASS.apk }
+
+  windows:
+    needs: web
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: www, path: desktop/www }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Build EXE
+        shell: bash
+        run: |
+          cd desktop
+          cp www/icons/icon-256.png icon.png
+          npm version ${{ needs.web.outputs.version }} --no-git-tag-version --allow-same-version
+          npm install
+          npx electron-builder --win nsis portable --x64 --publish never
+          mkdir -p ../out
+          cp dist/GLASS-Setup.exe ../out/GLASS-Setup.exe
+          cp dist/GLASS-portable.exe ../out/GLASS-portable.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: out/*.exe }
+
+  release:
+    needs: [web, android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dl }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.web.outputs.version }}
+          name: GLASS ${{ needs.web.outputs.version }}
+          make_latest: true
+          body: |
+            - GLASS.apk ← للهاتف (أندرويد)
+            - GLASS-Setup.exe ← للكمبيوتر (تثبيت)
+            - GLASS-portable.exe ← للكمبيوتر (بدون تثبيت)
+          files: |
+            dl/android/GLASS.apk
+            dl/windows/GLASS-Setup.exe
+            dl/windows/GLASS-portable.exe

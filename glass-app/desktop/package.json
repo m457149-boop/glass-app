@@ -1,0 +1,43 @@
+{
+  "name": "glass",
+  "productName": "GLASS",
+  "version": "1.0.0",
+  "description": "GLASS - طباعة ملصقات الزجاج",
+  "author": "SPH",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis portable --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.sph.glass",
+    "productName": "GLASS",
+    "files": [
+      "main.js",
+      "preload.js",
+      "icon.png",
+      "www/**/*"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "GLASS",
+      "runAfterFinish": true,
+      "artifactName": "GLASS-Setup.exe"
+    },
+    "portable": {
+      "artifactName": "GLASS-portable.exe"
+    }
+  }
+}

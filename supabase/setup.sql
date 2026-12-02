@@ -116,6 +116,14 @@ begin
   end loop;
 end $$;
 
+-- ---------- السماح للتطبيق بالوصول (حتى لو كان "Expose new tables" مطفأً) ----------
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.messages, public.reactions, public.devices,
+  public.print_jobs, public.templates, public.names, public.app_settings to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+revoke all on public.messages, public.reactions, public.devices,
+  public.print_jobs, public.templates, public.names, public.app_settings from anon;
+
 -- ---------- الصور والرسائل الصوتية (خاصة) ----------
 insert into storage.buckets (id, name, public, file_size_limit)
 values ('media', 'media', false, 10485760)

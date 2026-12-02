@@ -3,4 +3,4 @@ desktop/node_modules/
 desktop/dist/
 desktop/www/
 test/shots/
-android/
+/android/
