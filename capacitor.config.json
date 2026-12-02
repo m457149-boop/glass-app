@@ -1,0 +1,7 @@
+{
+  "appId": "com.sph.glass",
+  "appName": "GLASS",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false }
+}
